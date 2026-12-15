@@ -23,6 +23,7 @@ from packages.domain import (
     SignalSide,
     TimeInForce,
 )
+from packages.domain.instruments import InstrumentRegistry, spot_instrument
 from packages.domain.base import deterministic_id, require_aware_datetime, require_non_empty, require_non_negative
 from paper_trading import PaperRuntimeConfig, PaperTradingError, PaperTradeResult, simulate_paper_trade
 from paper_trading.account import PaperAccountState, apply_paper_trade_result, paper_account_portfolio_snapshot
@@ -135,6 +136,7 @@ def run_event_driven_backtest(
     risk_runtime: RiskRuntimeState | None = None,
     started_at: datetime,
     correlation_id: CorrelationId,
+    instruments: InstrumentRegistry | None = None,
 ) -> BacktestResult:
     """Run a deterministic local event-driven research backtest.
 
@@ -179,7 +181,11 @@ def run_event_driven_backtest(
     gateway: RiskGateway | None = None
     verifier: ApprovalVerifier | None = None
     if config.allow_paper_fills:
-        gateway, verifier = _local_gateway(config, risk_limits, clock)
+        registry = instruments if instruments is not None else _inferred_spot_instruments(candles)
+        if instruments is None and candles:
+            warnings.append("instruments_inferred_as_spot:no_tick_lot_or_minimum_checks")
+        _require_spot_only(registry, candles)
+        gateway, verifier = _local_gateway(config, risk_limits, clock, registry)
         if config.fee_bps == Decimal("0") and config.slippage_bps == Decimal("0"):
             warnings.append("zero_cost_model:results_ignore_fees_and_slippage")
 
@@ -339,8 +345,34 @@ def _require_chronological(candles: tuple[OHLCVCandle, ...]) -> None:
         previous = candle.timestamp
 
 
+INFERRED_STEP = Decimal("0.00000001")
+
+
+def _inferred_spot_instruments(candles: tuple[OHLCVCandle, ...]) -> InstrumentRegistry:
+    """Permissive spot definitions for a run that supplies none.
+
+    The step is small enough to accept any ordinary price or quantity, so
+    venue grid and minimum-size rules are effectively not applied. A run that
+    should respect them passes a real registry.
+    """
+
+    keys = sorted({(candle.symbol.value, candle.venue.value) for candle in candles})
+    return InstrumentRegistry(
+        spot_instrument(symbol, venue, tick_size=INFERRED_STEP, lot_size=INFERRED_STEP) for symbol, venue in keys
+    )
+
+
+def _require_spot_only(registry: InstrumentRegistry, candles: tuple[OHLCVCandle, ...]) -> None:
+    """The paper account settles every fill in full, which is only right for spot."""
+
+    for symbol, venue in sorted({(candle.symbol.value, candle.venue.value) for candle in candles}):
+        instrument = registry.find(symbol, venue)
+        if instrument is not None and not instrument.is_spot:
+            raise BacktestError(f"backtest fills support spot instruments only: {symbol}@{venue}")
+
+
 def _local_gateway(
-    config: BacktestConfig, risk_limits: RiskLimits, clock: ManualClock
+    config: BacktestConfig, risk_limits: RiskLimits, clock: ManualClock, registry: InstrumentRegistry
 ) -> tuple[RiskGateway, ApprovalVerifier]:
     # A research run signs its own approvals with a key derived from its id.
     # The key is not a secret: it only keeps the approval path identical to
@@ -354,6 +386,7 @@ def _local_gateway(
             max_drawdown_fraction=config.max_drawdown_fraction,
             allow_short=config.allow_short,
         ),
+        instruments=registry,
         signer=ApprovalSigner(key=key, key_id=key_id),
         clock=clock,
         kill_switch_engaged=False,

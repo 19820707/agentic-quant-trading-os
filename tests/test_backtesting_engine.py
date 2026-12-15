@@ -7,6 +7,10 @@ import unittest
 from backtesting import BacktestConfig, BacktestError, run_event_driven_backtest
 from packages.domain import (
     CorrelationId,
+    Instrument,
+    InstrumentRegistry,
+    InstrumentType,
+    spot_instrument,
     OHLCVCandle,
     RiskDecision,
     Signal,
@@ -361,6 +365,65 @@ class BacktestExecutionTests(unittest.TestCase):
 
         self.assertGreaterEqual(result.metrics.paper_fills, 1)
         self.assertEqual(result.metrics.review_risk_checks, 0)
+
+
+class BacktestInstrumentTests(unittest.TestCase):
+    def _run(self, registry, **overrides):
+        return run_event_driven_backtest(
+            config=config(allow_order_intent_creation=True, allow_paper_fills=True, paper_runtime_enabled=True, **overrides),
+            strategy=ScriptedStrategy({0: SignalSide.BUY}),
+            events=ROUND_TRIP,
+            risk_limits=limits(),
+            started_at=NOW,
+            correlation_id=CorrelationId("corr_backtest"),
+            instruments=registry,
+        )
+
+    def test_run_without_definitions_says_venue_rules_were_not_applied(self) -> None:
+        result = run(ScriptedStrategy({0: SignalSide.BUY}), ROUND_TRIP)
+
+        self.assertIn("instruments_inferred_as_spot:no_tick_lot_or_minimum_checks", result.warnings)
+        self.assertEqual(result.metrics.paper_fills, 1)
+
+    def test_supplied_definitions_are_enforced(self) -> None:
+        whole_units = InstrumentRegistry((spot_instrument("BTC/USDT", "paper", tick_size=Decimal("1"), lot_size=Decimal("1")),))
+
+        allowed = self._run(whole_units, order_quantity=Decimal("2"))
+        blocked = self._run(whole_units, order_quantity=Decimal("1.5"))
+
+        self.assertEqual(allowed.metrics.paper_fills, 1)
+        self.assertNotIn("instruments_inferred_as_spot:no_tick_lot_or_minimum_checks", allowed.warnings)
+        self.assertEqual(blocked.metrics.paper_fills, 0)
+        self.assertTrue(any("quantity_grid" in warning for warning in blocked.warnings))
+
+    def test_symbol_missing_from_the_supplied_definitions_does_not_trade(self) -> None:
+        other = InstrumentRegistry((spot_instrument("ETH/USDT", "paper", tick_size=Decimal("1"), lot_size=Decimal("1")),))
+
+        result = self._run(other)
+
+        self.assertEqual(result.metrics.paper_fills, 0)
+        self.assertTrue(any("unknown_instrument" in warning for warning in result.warnings))
+
+    def test_non_spot_instruments_are_refused_because_the_account_settles_in_full(self) -> None:
+        perpetual = InstrumentRegistry(
+            (
+                Instrument(
+                    symbol=BTC,
+                    venue=PAPER,
+                    instrument_type=InstrumentType.PERPETUAL,
+                    base_asset="BTC",
+                    quote_asset="USDT",
+                    tick_size=Decimal("1"),
+                    lot_size=Decimal("1"),
+                    min_quantity=Decimal("1"),
+                    initial_margin_fraction=Decimal("0.1"),
+                    maintenance_margin_fraction=Decimal("0.05"),
+                ),
+            )
+        )
+
+        with self.assertRaises(BacktestError):
+            self._run(perpetual)
 
 
 if __name__ == "__main__":

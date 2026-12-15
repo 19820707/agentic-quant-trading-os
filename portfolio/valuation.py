@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 
 from packages.domain import PortfolioSnapshot, Position
+from packages.domain.instruments import InstrumentRegistry
 from packages.domain.base import require_non_empty
 
 
@@ -89,8 +90,16 @@ def value_portfolio(
     *,
     base_currency: str,
     fx_rates: Mapping[str, Decimal] | None = None,
+    instruments: InstrumentRegistry | None = None,
 ) -> PortfolioValuation:
-    """Value a snapshot in ``base_currency``, failing closed on a missing rate."""
+    """Value a snapshot in ``base_currency``, failing closed on a missing rate.
+
+    With ``instruments``, every position must have a registered definition.
+    Exposure is scaled by the contract multiplier. A spot position is an asset
+    that was paid for, so its whole market value counts towards equity; a
+    derivative position was not paid for, so only its unrealised profit or loss
+    does. Without ``instruments`` every position is treated as spot.
+    """
 
     require_non_empty(base_currency, "base_currency")
 
@@ -103,10 +112,22 @@ def value_portfolio(
     exposure_by_symbol: dict[str, Decimal] = {}
     gross_by_venue: dict[str, Decimal] = {}
     quantity_by_symbol: dict[str, Decimal] = {}
+    equity_contribution = Decimal("0")
     for position in snapshot.positions:
         symbol = position.symbol.value
-        rate = conversion_rate(quote_asset(symbol, base_currency), base_currency, fx_rates)
-        value = position_market_value(position) * rate
+        multiplier = Decimal("1")
+        quote = quote_asset(symbol, base_currency)
+        is_spot = True
+        if instruments is not None:
+            instrument = instruments.find(symbol, position.venue.value)
+            if instrument is None:
+                raise PortfolioValuationError(f"position in an unregistered instrument: {symbol}@{position.venue.value}")
+            multiplier = instrument.contract_multiplier
+            quote = instrument.quote_asset
+            is_spot = instrument.is_spot
+        rate = conversion_rate(quote, base_currency, fx_rates)
+        value = position_market_value(position) * multiplier * rate
+        equity_contribution += value if is_spot else position.unrealized_pnl * multiplier * rate
         exposure_by_symbol[symbol] = exposure_by_symbol.get(symbol, Decimal("0")) + value
         quantity_by_symbol[symbol] = quantity_by_symbol.get(symbol, Decimal("0")) + position.quantity
         venue = position.venue.value
@@ -114,14 +135,14 @@ def value_portfolio(
         # risk there, so they add up instead of cancelling out.
         gross_by_venue[venue] = gross_by_venue.get(venue, Decimal("0")) + abs(value)
 
-    positions_value = sum(exposure_by_symbol.values(), Decimal("0"))
+    net_exposure = sum(exposure_by_symbol.values(), Decimal("0"))
     return PortfolioValuation(
         base_currency=base_currency,
         cash_value=cash_value,
-        positions_value=positions_value,
-        equity=cash_value + positions_value,
+        positions_value=equity_contribution,
+        equity=cash_value + equity_contribution,
         gross_exposure=sum((abs(value) for value in exposure_by_symbol.values()), Decimal("0")),
-        net_exposure=positions_value,
+        net_exposure=net_exposure,
         exposure_by_symbol=dict(sorted(exposure_by_symbol.items())),
         gross_exposure_by_venue=dict(sorted(gross_by_venue.items())),
         quantity_by_symbol=dict(sorted(quantity_by_symbol.items())),

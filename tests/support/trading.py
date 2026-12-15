@@ -6,6 +6,10 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 from packages.domain import (
+    Instrument,
+    InstrumentRegistry,
+    InstrumentType,
+    spot_instrument,
     OrderIntent,
     OrderType,
     PortfolioSnapshot,
@@ -29,6 +33,35 @@ KEY_ID = "test-gateway-key"
 BTC = "BTC/USDT"
 ETH = "ETH/USDT"
 PAPER = "paper"
+PERP = "BTC/USDT:USDT"
+
+
+def make_registry(*extra: Instrument) -> InstrumentRegistry:
+    """Spot BTC, ETH and BTC/EUR plus a BTC perpetual, on the paper venue."""
+
+    return InstrumentRegistry(
+        (
+            spot_instrument(BTC, PAPER, tick_size=Decimal("0.01"), lot_size=Decimal("0.001"), min_notional=Decimal("10")),
+            spot_instrument(ETH, PAPER, tick_size=Decimal("0.01"), lot_size=Decimal("0.01"), min_notional=Decimal("10")),
+            spot_instrument("BTC/EUR", PAPER, tick_size=Decimal("0.01"), lot_size=Decimal("0.001")),
+            Instrument(
+                symbol=Symbol(PERP),
+                venue=Venue(PAPER),
+                instrument_type=InstrumentType.PERPETUAL,
+                base_asset="BTC",
+                quote_asset="USDT",
+                tick_size=Decimal("0.5"),
+                lot_size=Decimal("1"),
+                min_quantity=Decimal("1"),
+                contract_multiplier=Decimal("0.001"),
+                min_notional=Decimal("5"),
+                max_quantity=Decimal("100000"),
+                initial_margin_fraction=Decimal("0.1"),
+                maintenance_margin_fraction=Decimal("0.05"),
+            ),
+            *extra,
+        )
+    )
 
 
 def D(value: str) -> Decimal:
@@ -131,6 +164,7 @@ def make_gateway(
     clock: ManualClock | None = None,
     limits: RiskLimits | None = None,
     kill_switch_engaged: bool = False,
+    instruments: InstrumentRegistry | None = None,
     **policy: object,
 ) -> tuple[RiskGateway, ApprovalVerifier, ManualClock]:
     clock = clock or ManualClock(NOW)
@@ -139,6 +173,7 @@ def make_gateway(
     gateway = RiskGateway(
         limits=limits or make_limits(),
         policy=GatewayPolicy(**policy_values),  # type: ignore[arg-type]
+        instruments=instruments or make_registry(),
         signer=ApprovalSigner(key=KEY, key_id=KEY_ID),
         clock=clock,
         kill_switch_engaged=kill_switch_engaged,
