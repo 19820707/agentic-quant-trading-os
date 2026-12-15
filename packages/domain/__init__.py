@@ -1,6 +1,14 @@
 """Strongly typed local domain models for the trading platform scaffold."""
 
 from .audit import AuditEvent, AuditEventType, CausationId, CorrelationId
+from .instruments import (
+    Instrument,
+    InstrumentError,
+    InstrumentRegistry,
+    InstrumentType,
+    UnknownInstrumentError,
+    spot_instrument,
+)
 from .market_data import (
     FundingRate,
     OHLCVCandle,
@@ -31,6 +39,12 @@ from .risk import RiskCheckRequest, RiskCheckResult, RiskDecision, RiskViolation
 from .strategy import Signal, SignalMetadata, SignalSide, SignalStrength, StrategyId, StrategyVersion
 
 __all__ = [
+    "Instrument",
+    "InstrumentError",
+    "InstrumentRegistry",
+    "InstrumentType",
+    "UnknownInstrumentError",
+    "spot_instrument",
     "AuditEvent",
     "AuditEventType",
     "Balance",

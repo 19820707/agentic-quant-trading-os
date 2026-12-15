@@ -19,10 +19,14 @@ Gateway checks:
 
 - kill switch (engaged at start; any caller may engage, release needs two
   distinct approvers);
+- instrument rules from the `InstrumentRegistry`: the symbol must be registered
+  on the venue, tradable and not expired; quantity on the lot grid and within
+  bounds; limit price on the tick grid; order value above the venue minimum;
 - duplicate order intent;
 - stale or future-dated price reference, and reference mismatch;
 - max order notional, price band, minimum liquidity;
-- short selling and cash sufficiency (both policy-controlled);
+- short selling of spot assets (policy-controlled), and cash sufficiency: the
+  full price of a spot purchase or the initial margin of a derivative order;
 - projected symbol, venue (gross) and total gross exposure, including orders
   already approved and not yet finished;
 - projected leverage against equity (cash plus market value of positions);
@@ -36,8 +40,12 @@ The kill switch still blocks it.
 Known limits:
 
 - no `RESIZE` decision: an order over a limit is rejected, not shrunk;
-- instruments are treated as spot (notional = quantity x price): no contract
-  multiplier, lot size, tick size or margin model;
+- only linear instruments (notional = quantity x price x multiplier); inverse
+  contracts are not modelled;
+- margin is checked per order against free cash in the quote asset. There is no
+  portfolio margin, maintenance-margin or liquidation model, and no funding;
+- the paper account and the backtest settle every fill in full, so they accept
+  spot instruments only. Derivatives are sized and risk-checked, not simulated;
 - the daily baseline and high-water mark are held in memory and are distorted
   by deposits or withdrawals;
 - approvals are symmetric (shared key). An execution engine that should only

@@ -32,11 +32,11 @@ from packages.domain import (
     SignalSide,
 )
 from packages.domain.base import deterministic_id, require_non_empty
+from packages.domain.instruments import Instrument, InstrumentRegistry
 from portfolio.valuation import (
     PortfolioValuation,
     PortfolioValuationError,
     conversion_rate,
-    quote_asset,
     value_portfolio,
 )
 
@@ -85,7 +85,7 @@ class Reservation:
     quote_asset: str
     signed_quantity: Decimal
     signed_notional: Decimal
-    signed_quote_notional: Decimal
+    reserved_cash: Decimal
     expires_at: datetime
     working: bool = False
 
@@ -111,12 +111,14 @@ class RiskGateway:
         *,
         limits: RiskLimits,
         policy: GatewayPolicy,
+        instruments: InstrumentRegistry,
         signer: ApprovalSigner,
         clock: Clock,
         kill_switch_engaged: bool = True,
     ) -> None:
         self._limits = limits
         self._policy = policy
+        self._instruments = instruments
         self._signer = signer
         self._clock = clock
         self._lock = threading.Lock()
@@ -193,7 +195,7 @@ class RiskGateway:
                     **reservation.__dict__,
                     "signed_quantity": reservation.signed_quantity * fraction,
                     "signed_notional": reservation.signed_notional * fraction,
-                    "signed_quote_notional": reservation.signed_quote_notional * fraction,
+                    "reserved_cash": reservation.reserved_cash * fraction,
                 }
             )
 
@@ -258,9 +260,19 @@ class RiskGateway:
         check("stale_price", age > self._limits.stale_price_after, "price reference is stale")
         check("future_price", -age > self._policy.max_future_price_skew, "price reference is dated in the future")
 
+        symbol = intent.symbol.value
+        venue = intent.venue.value
+        instrument = self._instruments.find(symbol, venue)
+        check("unknown_instrument", instrument is None, "no instrument is registered for this symbol and venue")
+
         valuation: PortfolioValuation | None
         try:
-            valuation = value_portfolio(portfolio, base_currency=self._policy.base_currency, fx_rates=fx_rates)
+            valuation = value_portfolio(
+                portfolio,
+                base_currency=self._policy.base_currency,
+                fx_rates=fx_rates,
+                instruments=self._instruments,
+            )
         except PortfolioValuationError as exc:
             valuation = None
             check("valuation", True, f"portfolio cannot be valued: {exc}")
@@ -269,13 +281,12 @@ class RiskGateway:
         notional = Decimal("0")
         signed_quantity = Decimal("0")
         signed_notional = Decimal("0")
-        signed_quote_notional = Decimal("0")
-        symbol = intent.symbol.value
-        venue = intent.venue.value
+        reserved_cash = Decimal("0")
         quote = ""
 
-        if valuation is not None and not violations_include(violations, {"side", "reference_mismatch", "limit_price"}):
-            quote = quote_asset(symbol, self._policy.base_currency)
+        blocking = {"side", "reference_mismatch", "limit_price", "unknown_instrument"}
+        if instrument is not None and valuation is not None and not violations_include(violations, blocking):
+            quote = instrument.quote_asset
             try:
                 rate = conversion_rate(quote, self._policy.base_currency, fx_rates)
             except PortfolioValuationError as exc:
@@ -285,22 +296,24 @@ class RiskGateway:
             if rate is not None:
                 price = intent.limit_price if intent.limit_price is not None else price_reference.price
                 direction = Decimal("1") if intent.side is SignalSide.BUY else Decimal("-1")
-                notional = intent.quantity * price * rate
+                quote_notional = instrument.notional(intent.quantity, price)
+                notional = quote_notional * rate
                 signed_quantity = direction * intent.quantity
                 signed_notional = direction * notional
-                signed_quote_notional = direction * intent.quantity * price
 
+                self._check_instrument(check, intent, instrument, now, quote_notional)
                 self._update_equity_marks(now, valuation.equity)
-                reduce_only = self._evaluate_exposure(
+                reduce_only, reserved_cash = self._evaluate_exposure(
                     check=check,
                     intent=intent,
+                    instrument=instrument,
                     valuation=valuation,
                     price_reference=price_reference,
                     symbol=symbol,
                     venue=venue,
                     quote=quote,
                     notional=notional,
-                    quote_notional=intent.quantity * price,
+                    quote_notional=quote_notional,
                     signed_quantity=signed_quantity,
                     signed_notional=signed_notional,
                 )
@@ -349,7 +362,7 @@ class RiskGateway:
                 quote_asset=quote,
                 signed_quantity=signed_quantity,
                 signed_notional=signed_notional,
-                signed_quote_notional=signed_quote_notional,
+                reserved_cash=reserved_cash,
                 expires_at=approval.expires_at,
             )
 
@@ -366,6 +379,7 @@ class RiskGateway:
         *,
         check,
         intent: OrderIntent,
+        instrument: Instrument,
         valuation: PortfolioValuation,
         price_reference: PriceReference,
         symbol: str,
@@ -375,7 +389,7 @@ class RiskGateway:
         quote_notional: Decimal,
         signed_quantity: Decimal,
         signed_notional: Decimal,
-    ) -> bool:
+    ) -> tuple[bool, Decimal]:
         limits = self._limits
         zero = Decimal("0")
 
@@ -419,26 +433,30 @@ class RiskGateway:
         )
 
         if reduce_only:
-            return True
+            return True, zero
 
+        # Selling a spot asset that is not held is a short sale. A derivative
+        # has no such notion: a negative position is simply a short contract.
         check(
             "short_not_allowed",
-            not self._policy.allow_short and projected_quantity < zero,
+            instrument.is_spot and not self._policy.allow_short and projected_quantity < zero,
             "order would open a short position",
         )
-        if intent.side is SignalSide.BUY and not self._policy.allow_negative_cash:
-            reserved_buys_quote = sum(
-                (
-                    item.signed_quote_notional
-                    for item in self._reservations.values()
-                    if item.quote_asset == quote and item.signed_quote_notional > zero
-                ),
-                zero,
+
+        # Cash the order ties up in the quote asset: the full price of a spot
+        # purchase, or the initial margin of a derivative order.
+        if instrument.is_spot:
+            required_cash = quote_notional if intent.side is SignalSide.BUY else zero
+        else:
+            required_cash = abs(quote_notional) * instrument.initial_margin_fraction
+        if required_cash > zero and not self._policy.allow_negative_cash:
+            already_reserved = sum(
+                (item.reserved_cash for item in self._reservations.values() if item.quote_asset == quote), zero
             )
             check(
                 "insufficient_cash",
-                valuation.cash(quote) - reserved_buys_quote < quote_notional,
-                f"not enough {quote} cash for this order",
+                valuation.cash(quote) - already_reserved < required_cash,
+                f"not enough {quote} for this order",
             )
 
         exposure_added = abs(projected_exposure) - abs(current_exposure)
@@ -480,7 +498,24 @@ class RiskGateway:
             peak > zero and drawdown / peak > self._policy.max_drawdown_fraction,
             "drawdown from the high-water mark exceeds the allowed fraction",
         )
-        return False
+        return False, required_cash
+
+    def _check_instrument(self, check, intent: OrderIntent, instrument: Instrument, now: datetime, quote_notional: Decimal) -> None:
+        check("instrument_not_tradable", not instrument.tradable, "instrument is not open for trading")
+        check("instrument_expired", instrument.is_expired(now), "instrument has expired")
+        problems = instrument.quantity_problems(intent.quantity)
+        check("quantity_grid", bool(problems), "; ".join(problems) or "quantity is not tradable")
+        if intent.limit_price is not None:
+            check(
+                "price_tick",
+                not instrument.is_valid_price(intent.limit_price),
+                f"limit price is not a multiple of the tick size {instrument.tick_size}",
+            )
+        check(
+            "min_notional",
+            quote_notional < instrument.min_notional,
+            f"order value is below the venue minimum {instrument.min_notional}",
+        )
 
     # ---------------------------------------------------------------- helpers
 
