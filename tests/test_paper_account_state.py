@@ -4,6 +4,8 @@ from datetime import datetime, timezone
 from decimal import Decimal
 import unittest
 
+from tests.support.trading import approved_paper_trade
+
 from packages.domain import (
     CorrelationId,
     OrderIntent,
@@ -73,7 +75,7 @@ def approval(order_intent: OrderIntent) -> RiskCheckResult:
 
 
 def paper_result(order_intent: OrderIntent, price: Decimal = Decimal("100")):
-    return simulate_paper_trade(
+    return approved_paper_trade(
         intent=order_intent,
         risk_result=approval(order_intent),
         price_reference=PriceReference(

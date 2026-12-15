@@ -13,8 +13,12 @@ from .accounting import (
     position_lots_from_fills,
     reduce_position_lots_from_side_aware_fills,
 )
+from .valuation import PortfolioValuation, PortfolioValuationError, value_portfolio
 
 __all__ = [
+    "PortfolioValuation",
+    "PortfolioValuationError",
+    "value_portfolio",
     "MarkPrice",
     "PortfolioAccountingError",
     "PositionLot",

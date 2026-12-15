@@ -20,6 +20,7 @@ from packages.domain import (
     SignalSide,
 )
 from packages.domain.base import deterministic_id, require_aware_datetime, require_non_empty, require_non_negative, require_positive
+from risk.approval import ApprovalError, ApprovalToken, ApprovalVerifier
 from risk.evaluator import PriceReference
 
 
@@ -75,6 +76,8 @@ def simulate_paper_trade(
     *,
     intent: OrderIntent,
     risk_result: RiskCheckResult,
+    approval: ApprovalToken | None,
+    verifier: ApprovalVerifier,
     price_reference: PriceReference,
     config: PaperRuntimeConfig,
     evaluated_at: datetime,
@@ -82,13 +85,17 @@ def simulate_paper_trade(
 ) -> PaperTradeResult:
     """Run a deterministic local paper fill path after risk approval.
 
+    The order is simulated only if ``approval`` is a token the Risk Gateway
+    signed for exactly this intent, still valid and not used before. The token
+    is spent here, so the same approval cannot produce a second fill.
+
     This function deliberately does not talk to brokers, exchanges, sockets or
     credentials. It is a local harness for exercising OMS lifecycle semantics.
     """
 
     require_aware_datetime(evaluated_at, "evaluated_at")
     require_non_empty(correlation_id.value, "correlation_id")
-    _require_paper_safe_approval(intent, risk_result)
+    _require_paper_safe_approval(intent, risk_result, approval, verifier)
 
     order = Order(
         order_id=deterministic_id("paper_order", intent.order_intent_id, risk_result.risk_check_result_id),
@@ -168,13 +175,24 @@ def simulate_paper_trade(
     )
 
 
-def _require_paper_safe_approval(intent: OrderIntent, risk_result: RiskCheckResult) -> None:
+def _require_paper_safe_approval(
+    intent: OrderIntent,
+    risk_result: RiskCheckResult,
+    approval: ApprovalToken | None,
+    verifier: ApprovalVerifier,
+) -> None:
     if risk_result.decision is not RiskDecision.APPROVE:
         raise PaperTradingError("paper runtime requires an APPROVE risk decision")
     if not risk_result.approved_for_execution:
         raise PaperTradingError("paper runtime requires approved_for_execution")
     if risk_result.approved_quantity < intent.quantity:
         raise PaperTradingError("approved quantity is lower than intent quantity")
+    if approval is None:
+        raise PaperTradingError("paper runtime requires a signed approval token")
+    try:
+        verifier.consume(approval, intent)
+    except ApprovalError as exc:
+        raise PaperTradingError(f"approval token rejected: {exc}") from exc
 
 
 def _determine_fill_price(

@@ -4,6 +4,8 @@ from datetime import datetime, timezone
 from decimal import Decimal
 import unittest
 
+from tests.support.trading import approved_paper_trade
+
 from packages.domain import (
     CorrelationId,
     OrderIntent,
@@ -114,7 +116,7 @@ class PaperTradingSimulatorTests(unittest.TestCase):
     def test_rejects_non_approved_risk_result(self) -> None:
         order_intent = intent()
         with self.assertRaises(PaperTradingError):
-            simulate_paper_trade(
+            approved_paper_trade(
                 intent=order_intent,
                 risk_result=approval(order_intent, approved=False),
                 price_reference=price_reference(),
@@ -125,7 +127,7 @@ class PaperTradingSimulatorTests(unittest.TestCase):
 
     def test_market_buy_generates_deterministic_local_fill_and_audit_chain(self) -> None:
         order_intent = intent()
-        result = simulate_paper_trade(
+        result = approved_paper_trade(
             intent=order_intent,
             risk_result=approval(order_intent),
             price_reference=price_reference(Decimal("100")),
@@ -148,7 +150,7 @@ class PaperTradingSimulatorTests(unittest.TestCase):
 
     def test_limit_order_can_rest_without_fill(self) -> None:
         order_intent = intent(order_type=OrderType.LIMIT, limit_price=Decimal("99"))
-        result = simulate_paper_trade(
+        result = approved_paper_trade(
             intent=order_intent,
             risk_result=approval(order_intent),
             price_reference=price_reference(Decimal("100")),
@@ -163,7 +165,7 @@ class PaperTradingSimulatorTests(unittest.TestCase):
 
     def test_partial_fill_is_deterministic(self) -> None:
         order_intent = intent(quantity=Decimal("2"))
-        result = simulate_paper_trade(
+        result = approved_paper_trade(
             intent=order_intent,
             risk_result=approval(order_intent),
             price_reference=price_reference(Decimal("50")),
@@ -178,7 +180,7 @@ class PaperTradingSimulatorTests(unittest.TestCase):
 
     def test_sell_uses_negative_slippage_direction(self) -> None:
         order_intent = intent(side=SignalSide.SELL)
-        result = simulate_paper_trade(
+        result = approved_paper_trade(
             intent=order_intent,
             risk_result=approval(order_intent),
             price_reference=price_reference(Decimal("100")),

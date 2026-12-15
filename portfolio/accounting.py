@@ -93,7 +93,8 @@ def build_portfolio_snapshot(
             )
         )
         by_symbol[lot.symbol.value] = by_symbol.get(lot.symbol.value, Decimal("0")) + notional
-        by_venue[lot.venue.value] += notional
+        # Gross per venue: a long and a short on one venue do not cancel out.
+        by_venue[lot.venue.value] += abs(notional)
         realized += lot.realized_pnl
         unrealized += lot_unrealized
         fees += lot.fees

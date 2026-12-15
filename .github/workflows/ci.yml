@@ -225,3 +225,11 @@ jobs:
         run: python -m unittest discover -s tests -p "test_trading_runtime_activation_gate.py"
       - name: Run trading runtime gate tests
         run: python -m unittest discover -s tests -p "test_trading_runtime_gate.py"
+      - name: Run portfolio valuation tests
+        run: python -m unittest discover -s tests -p "test_portfolio_valuation.py"
+      - name: Run risk approval tests
+        run: python -m unittest discover -s tests -p "test_risk_approval.py"
+      - name: Run risk gateway tests
+        run: python -m unittest discover -s tests -p "test_risk_gateway.py"
+      - name: Run runtime risk regressions tests
+        run: python -m unittest discover -s tests -p "test_runtime_risk_regressions.py"

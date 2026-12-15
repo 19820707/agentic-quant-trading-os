@@ -15,6 +15,7 @@ from packages.domain import (
     Symbol,
     Venue,
 )
+from portfolio.valuation import position_market_value
 from packages.domain.base import deterministic_id, require_aware_datetime, require_non_empty, require_non_negative, require_positive
 
 
@@ -111,7 +112,14 @@ def evaluate_risk(evaluation: RiskEvaluation) -> RiskCheckResult:
     notional = intent.quantity * price
     signed_notional = _signed_notional(intent, notional)
     projected_symbol_exposure = evaluation.portfolio.exposure.by_symbol.get(intent.symbol.value, Decimal("0")) + signed_notional
-    projected_venue_exposure = evaluation.portfolio.exposure.by_venue.get(intent.venue.value, Decimal("0")) + signed_notional
+    current_symbol_exposure = evaluation.portfolio.exposure.by_symbol.get(intent.symbol.value, Decimal("0"))
+    # Venue exposure is gross: adding to a position on a venue adds exposure
+    # there whichever way the position points.
+    projected_venue_exposure = (
+        evaluation.portfolio.exposure.by_venue.get(intent.venue.value, Decimal("0"))
+        + abs(projected_symbol_exposure)
+        - abs(current_symbol_exposure)
+    )
     projected_gross_exposure = _projected_gross_exposure(evaluation.portfolio, intent.symbol.value, projected_symbol_exposure)
     equity = _portfolio_equity(evaluation.portfolio)
 
@@ -172,8 +180,19 @@ def _projected_gross_exposure(portfolio: PortfolioSnapshot, symbol: str, project
 
 
 def _portfolio_equity(portfolio: PortfolioSnapshot) -> Decimal:
+    """Cash plus the market value of positions, for a single-currency portfolio.
+
+    This advisory evaluator has no conversion rates, so it refuses to add
+    balances held in different assets. ``RiskGateway`` values multi-currency
+    portfolios properly.
+    """
+
+    assets = {balance.asset for balance in portfolio.balances}
+    if len(assets) > 1:
+        raise RiskEvaluationError("multi-currency portfolios must be evaluated by the RiskGateway")
     cash = sum((balance.total for balance in portfolio.balances), Decimal("0"))
-    return cash + portfolio.pnl.total
+    positions = sum((position_market_value(position) for position in portfolio.positions), Decimal("0"))
+    return cash + positions
 
 
 def _violation(rule_id: str, message: str, severity: str = "blocking") -> RiskViolation:
@@ -191,6 +210,8 @@ def _stale_price_violation(evaluation: RiskEvaluation) -> RiskViolation | None:
     age = evaluation.evaluated_at - evaluation.price_reference.observed_at
     if age > evaluation.limits.stale_price_after:
         return _violation("stale_price", "price reference is stale")
+    if age < timedelta(0):
+        return _violation("stale_price", "price reference is dated after the evaluation time")
     return None
 
 
