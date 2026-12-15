@@ -157,3 +157,79 @@ jobs:
         run: python -m unittest discover -s tests -p "test_secret_artifact_audit.py"
       - name: Run secret and artifact hygiene audit
         run: python scripts/secret_artifact_audit.py
+
+  runtime-tests:
+    name: Trading runtime tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.11"
+      - name: Run autonomous sprint manager tests
+        run: python -m unittest discover -s tests -p "test_autonomous_sprint_manager.py"
+      - name: Run backtest review contract tests
+        run: python -m unittest discover -s tests -p "test_backtest_review_contract.py"
+      - name: Run backtesting engine tests
+        run: python -m unittest discover -s tests -p "test_backtesting_engine.py"
+      - name: Run cognitive autonomy tests
+        run: python -m unittest discover -s tests -p "test_cognitive_autonomy.py"
+      - name: Run cognitive autonomy advanced tests
+        run: python -m unittest discover -s tests -p "test_cognitive_autonomy_advanced.py"
+      - name: Run config settings tests
+        run: python -m unittest discover -s tests -p "test_config_settings.py"
+      - name: Run control plane api tests
+        run: python -m unittest discover -s tests -p "test_control_plane_api.py"
+      - name: Run deep learning loop planner tests
+        run: python -m unittest discover -s tests -p "test_deep_learning_loop_planner.py"
+      - name: Run domain models tests
+        run: python -m unittest discover -s tests -p "test_domain_models.py"
+      - name: Run execution adapter fail closed tests
+        run: python -m unittest discover -s tests -p "test_execution_adapter_fail_closed.py"
+      - name: Run fake offline materialization review tests
+        run: python -m unittest discover -s tests -p "test_fake_offline_materialization_review.py"
+      - name: Run loop engineering tests
+        run: python -m unittest discover -s tests -p "test_loop_engineering.py"
+      - name: Run market data layer tests
+        run: python -m unittest discover -s tests -p "test_market_data_layer.py"
+      - name: Run observability evidence journal tests
+        run: python -m unittest discover -s tests -p "test_observability_evidence_journal.py"
+      - name: Run observability evidence quality gate tests
+        run: python -m unittest discover -s tests -p "test_observability_evidence_quality_gate.py"
+      - name: Run observability evidence summary tests
+        run: python -m unittest discover -s tests -p "test_observability_evidence_summary.py"
+      - name: Run observability local tests
+        run: python -m unittest discover -s tests -p "test_observability_local.py"
+      - name: Run oms state machine tests
+        run: python -m unittest discover -s tests -p "test_oms_state_machine.py"
+      - name: Run packaging configuration tests
+        run: python -m unittest discover -s tests -p "test_packaging_configuration.py"
+      - name: Run paper account state tests
+        run: python -m unittest discover -s tests -p "test_paper_account_state.py"
+      - name: Run paper trading simulator tests
+        run: python -m unittest discover -s tests -p "test_paper_trading_simulator.py"
+      - name: Run persistence discipline tests
+        run: python -m unittest discover -s tests -p "test_persistence_discipline.py"
+      - name: Run portfolio accounting tests
+        run: python -m unittest discover -s tests -p "test_portfolio_accounting.py"
+      - name: Run risk evaluator tests
+        run: python -m unittest discover -s tests -p "test_risk_evaluator.py"
+      - name: Run strategy engine tests
+        run: python -m unittest discover -s tests -p "test_strategy_engine.py"
+      - name: Run strategy portfolio allocator tests
+        run: python -m unittest discover -s tests -p "test_strategy_portfolio_allocator.py"
+      - name: Run trading runtime activation gate tests
+        run: python -m unittest discover -s tests -p "test_trading_runtime_activation_gate.py"
+      - name: Run trading runtime gate tests
+        run: python -m unittest discover -s tests -p "test_trading_runtime_gate.py"
+      - name: Run portfolio valuation tests
+        run: python -m unittest discover -s tests -p "test_portfolio_valuation.py"
+      - name: Run risk approval tests
+        run: python -m unittest discover -s tests -p "test_risk_approval.py"
+      - name: Run risk gateway tests
+        run: python -m unittest discover -s tests -p "test_risk_gateway.py"
+      - name: Run runtime risk regressions tests
+        run: python -m unittest discover -s tests -p "test_runtime_risk_regressions.py"

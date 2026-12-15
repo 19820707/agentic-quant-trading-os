@@ -13,7 +13,34 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
-SOURCE_DIRECTORIES = ("packages", "services", "scripts", "apps", "integrations", "agentic", "strategies")
+SOURCE_DIRECTORIES = (
+    "packages",
+    "services",
+    "scripts",
+    "apps",
+    "integrations",
+    "agentic",
+    "strategies",
+    # Trading runtime packages.
+    "adapters",
+    "api",
+    "backtesting",
+    "config",
+    "forecasting",
+    "market_data",
+    "observability",
+    "oms",
+    "paper_trading",
+    "portfolio",
+    "risk",
+)
+
+# Decision and accounting code must be replayable: it takes time from an
+# injected clock, never from the system. ``risk/clock.py`` is where the system
+# clock is wrapped. ``risk/trading_runtime_gate.py`` still falls back to the
+# wall clock when no time is passed and is listed as known debt.
+DETERMINISTIC_PREFIXES = ("risk/", "portfolio/", "oms/", "paper_trading/", "backtesting/")
+SYSTEM_CLOCK_ALLOWED = frozenset({"risk/clock.py", "risk/trading_runtime_gate.py"})
 
 # Libraries that can submit, cancel or move real orders and funds.
 BROKER_EXCHANGE_MODULES = frozenset(
@@ -118,6 +145,19 @@ def reads_process_environment(tree: ast.AST) -> bool:
     return False
 
 
+def reads_system_clock(tree: ast.AST) -> bool:
+    """True for ``datetime.now()``, ``datetime.utcnow()``, ``date.today()`` or ``time.time()``."""
+
+    clock_calls = {("datetime", "now"), ("datetime", "utcnow"), ("date", "today"), ("time", "time"), ("time", "monotonic")}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+            owner = node.func.value
+            owner_name = owner.id if isinstance(owner, ast.Name) else getattr(owner, "attr", "")
+            if (owner_name, node.func.attr) in clock_calls:
+                return True
+    return False
+
+
 class ImportBoundaryTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -187,6 +227,30 @@ class ImportBoundaryTests(unittest.TestCase):
 
         self.assertEqual(violations, [])
 
+    def test_runtime_packages_are_scanned(self):
+        for path in ("risk/gateway.py", "oms/state_machine.py", "backtesting/engine.py", "portfolio/valuation.py"):
+            with self.subTest(path=path):
+                self.assertIn(path, self.trees)
+
+    def test_decision_and_accounting_code_does_not_read_the_system_clock(self):
+        violations = [
+            path
+            for path, tree in self.trees.items()
+            if path.startswith(DETERMINISTIC_PREFIXES) and path not in SYSTEM_CLOCK_ALLOWED and reads_system_clock(tree)
+        ]
+
+        self.assertEqual(violations, [])
+
+    def test_decision_and_accounting_code_uses_no_randomness(self):
+        violations = [
+            path
+            for path, tree in self.trees.items()
+            if path.startswith(DETERMINISTIC_PREFIXES)
+            and imported_top_level_modules(tree) & {"random", "secrets", "uuid"}
+        ]
+
+        self.assertEqual(violations, [])
+
 
 class ImportScannerSelfTests(unittest.TestCase):
     """The scanner itself must detect what it claims to detect."""
@@ -211,6 +275,12 @@ class ImportScannerSelfTests(unittest.TestCase):
         self.assertTrue(reads_process_environment(ast.parse("import os\nvalue = os.getenv('A')\n")))
         self.assertTrue(reads_process_environment(ast.parse("from os import environ\n")))
         self.assertFalse(reads_process_environment(ast.parse("import os\nvalue = os.path.join('a', 'b')\n")))
+
+    def test_detects_system_clock_reads(self):
+        self.assertTrue(reads_system_clock(ast.parse("from datetime import datetime\nx = datetime.now()\n")))
+        self.assertTrue(reads_system_clock(ast.parse("import datetime\nx = datetime.datetime.now(tz)\n")))
+        self.assertTrue(reads_system_clock(ast.parse("import time\nx = time.time()\n")))
+        self.assertFalse(reads_system_clock(ast.parse("x = clock.now()\n")))
 
 
 if __name__ == "__main__":
