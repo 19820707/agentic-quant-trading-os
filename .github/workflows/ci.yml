@@ -20,15 +20,19 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.11"
       - name: Run scaffold audit
         run: python scripts/scaffold_audit.py
       - name: Run scaffold audit unit tests
         run: python -m unittest discover -s tests -p "test_scaffold_audit.py"
+      - name: Run service placeholder static tests
+        run: python -m unittest discover -s tests -p "test_service_placeholder_static.py"
+      - name: Run CI test coverage guard tests
+        run: python -m unittest discover -s tests -p "test_ci_test_coverage.py"
 
   contract-tests:
     name: Contract tests
@@ -36,15 +40,19 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.11"
       - name: Run core contract schema tests
         run: python -m unittest discover -s tests -p "test_core_contract_schemas.py"
       - name: Run contract validator tests
         run: python -m unittest discover -s tests -p "test_contract_validator.py"
+      - name: Run contract cross-field invariant tests
+        run: python -m unittest discover -s tests -p "test_contract_invariants.py"
+      - name: Run contract schema hygiene and payload limit tests
+        run: python -m unittest discover -s tests -p "test_contract_schema_hygiene.py"
       - name: Run contract registry tests
         run: python -m unittest discover -s tests -p "test_contract_registry.py"
       - name: Run contract fixture tests
@@ -55,30 +63,12 @@ jobs:
         run: python -m unittest discover -s tests -p "test_prediction_research_fake_graph.py"
       - name: Run feature store approval gate tests
         run: python -m unittest discover -s tests -p "test_feature_store_approval_gate.py"
-      - name: Run fake offline materialization review tests
-        run: python -m unittest discover -s tests -p "test_fake_offline_materialization_review.py"
       - name: Run agentic self-programming governance tests
         run: python -m unittest discover -s tests -p "test_agentic_self_programming_governance.py"
-      - name: Run autonomous sprint manager tests
-        run: python -m unittest discover -s tests -p "test_autonomous_sprint_manager.py"
-      - name: Run deep learning loop planner tests
-        run: python -m unittest discover -s tests -p "test_deep_learning_loop_planner.py"
-      - name: Run cognitive autonomy tests
-        run: python -m unittest discover -s tests -p "test_cognitive_autonomy.py"
-      - name: Run advanced cognitive autonomy tests
-        run: python -m unittest discover -s tests -p "test_cognitive_autonomy_advanced.py"
-      - name: Run persistence discipline tests
-        run: python -m unittest discover -s tests -p "test_persistence_discipline.py"
-      - name: Run loop engineering tests
-        run: python -m unittest discover -s tests -p "test_loop_engineering.py"
       - name: Run agentic evidence contract tests
         run: python -m unittest discover -s tests -p "test_agentic_evidence_contracts.py"
       - name: Run agent PR review and human approval contract tests
         run: python -m unittest discover -s tests -p "test_agent_pr_review_human_approval_contracts.py"
-      - name: Run trading runtime activation gate tests
-        run: python -m unittest discover -s tests -p "test_trading_runtime_activation_gate.py"
-      - name: Run backtest review contract tests
-        run: python -m unittest discover -s tests -p "test_backtest_review_contract.py"
 
   adapter-interface-tests:
     name: Adapter interface tests
@@ -86,19 +76,33 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.11"
       - name: Run market data adapter interface tests
         run: python -m unittest discover -s tests -p "test_market_data_adapter_interfaces.py"
-      - name: Run market data layer tests
-        run: python -m unittest discover -s tests -p "test_market_data_layer.py"
       - name: Run market data adapter registry tests
         run: python -m unittest discover -s tests -p "test_market_data_adapter_registry.py"
       - name: Run in-memory market data adapter tests
         run: python -m unittest discover -s tests -p "test_in_memory_market_data_adapter.py"
+      - name: Run CCXT import guard tests
+        run: python -m unittest discover -s tests -p "test_ccxt_import_guard.py"
+      - name: Run CCXT read-only adapter tests
+        run: python -m unittest discover -s tests -p "test_ccxt_readonly_adapter.py"
+      - name: Run CCXT read-only adapter safety harness tests
+        run: python -m unittest discover -s tests -p "test_ccxt_readonly_adapter_safety_harness.py"
+      - name: Run CCXT read-only mocked integration tests
+        run: python -m unittest discover -s tests -p "test_ccxt_readonly_mocked_integration.py"
+      - name: Run external adapter review checklist tests
+        run: python -m unittest discover -s tests -p "test_external_adapter_review_checklist.py"
+      - name: Run external adapter safety policy tests
+        run: python -m unittest discover -s tests -p "test_external_adapter_safety_policy.py"
+      - name: Run market data point-in-time and leakage tests
+        run: python -m unittest discover -s tests -p "test_market_data_point_in_time.py"
+      - name: Run market data record validation tests
+        run: python -m unittest discover -s tests -p "test_market_data_validation.py"
 
   security-policy-tests:
     name: Security policy tests
@@ -106,9 +110,9 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.11"
       - name: Run security tooling policy tests
@@ -127,36 +131,16 @@ jobs:
         run: python -m unittest discover -s tests -p "test_ruflo_reference_review.py"
       - name: Run control plane dashboard scaffold tests
         run: python -m unittest discover -s tests -p "test_control_plane_dashboard_scaffold.py"
-      - name: Run configuration safety tests
-        run: python -m unittest discover -s tests -p "test_config_settings.py"
-      - name: Run domain model tests
-        run: python -m unittest discover -s tests -p "test_domain_models.py"
-      - name: Run OMS state machine tests
-        run: python -m unittest discover -s tests -p "test_oms_state_machine.py"
-      - name: Run portfolio accounting tests
-        run: python -m unittest discover -s tests -p "test_portfolio_accounting.py"
-      - name: Run risk evaluator tests
-        run: python -m unittest discover -s tests -p "test_risk_evaluator.py"
-      - name: Run strategy engine tests
-        run: python -m unittest discover -s tests -p "test_strategy_engine.py"
-      - name: Run paper trading simulator tests
-        run: python -m unittest discover -s tests -p "test_paper_trading_simulator.py"
-      - name: Run paper account state tests
-        run: python -m unittest discover -s tests -p "test_paper_account_state.py"
-      - name: Run backtesting engine tests
-        run: python -m unittest discover -s tests -p "test_backtesting_engine.py"
-      - name: Run local observability tests
-        run: python -m unittest discover -s tests -p "test_observability_local.py"
-      - name: Run local evidence journal tests
-        run: python -m unittest discover -s tests -p "test_observability_evidence_journal.py"
-      - name: Run local evidence summary tests
-        run: python -m unittest discover -s tests -p "test_observability_evidence_summary.py"
-      - name: Run local evidence quality gate tests
-        run: python -m unittest discover -s tests -p "test_observability_evidence_quality_gate.py"
-      - name: Run fail-closed execution adapter tests
-        run: python -m unittest discover -s tests -p "test_execution_adapter_fail_closed.py"
-      - name: Run control-plane API tests
-        run: python -m unittest discover -s tests -p "test_control_plane_api.py"
+      - name: Run security redaction tests
+        run: python -m unittest discover -s tests -p "test_security_redaction.py"
+      - name: Run audit payload redaction tests
+        run: python -m unittest discover -s tests -p "test_redaction_audit_payloads.py"
+      - name: Run audit event emitter interface tests
+        run: python -m unittest discover -s tests -p "test_audit_event_emitter_interface.py"
+      - name: Run architecture import boundary tests
+        run: python -m unittest discover -s tests -p "test_architecture_import_boundaries.py"
+      - name: Run workflow supply-chain tests
+        run: python -m unittest discover -s tests -p "test_workflow_supply_chain.py"
 
   secret-artifact-audit:
     name: Secret and artifact hygiene audit
@@ -164,12 +148,80 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.11"
       - name: Run secret and artifact hygiene tests
         run: python -m unittest discover -s tests -p "test_secret_artifact_audit.py"
       - name: Run secret and artifact hygiene audit
         run: python scripts/secret_artifact_audit.py
+
+  runtime-tests:
+    name: Trading runtime tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.11"
+      - name: Run autonomous sprint manager tests
+        run: python -m unittest discover -s tests -p "test_autonomous_sprint_manager.py"
+      - name: Run backtest review contract tests
+        run: python -m unittest discover -s tests -p "test_backtest_review_contract.py"
+      - name: Run backtesting engine tests
+        run: python -m unittest discover -s tests -p "test_backtesting_engine.py"
+      - name: Run cognitive autonomy tests
+        run: python -m unittest discover -s tests -p "test_cognitive_autonomy.py"
+      - name: Run cognitive autonomy advanced tests
+        run: python -m unittest discover -s tests -p "test_cognitive_autonomy_advanced.py"
+      - name: Run config settings tests
+        run: python -m unittest discover -s tests -p "test_config_settings.py"
+      - name: Run control plane api tests
+        run: python -m unittest discover -s tests -p "test_control_plane_api.py"
+      - name: Run deep learning loop planner tests
+        run: python -m unittest discover -s tests -p "test_deep_learning_loop_planner.py"
+      - name: Run domain models tests
+        run: python -m unittest discover -s tests -p "test_domain_models.py"
+      - name: Run execution adapter fail closed tests
+        run: python -m unittest discover -s tests -p "test_execution_adapter_fail_closed.py"
+      - name: Run fake offline materialization review tests
+        run: python -m unittest discover -s tests -p "test_fake_offline_materialization_review.py"
+      - name: Run loop engineering tests
+        run: python -m unittest discover -s tests -p "test_loop_engineering.py"
+      - name: Run market data layer tests
+        run: python -m unittest discover -s tests -p "test_market_data_layer.py"
+      - name: Run observability evidence journal tests
+        run: python -m unittest discover -s tests -p "test_observability_evidence_journal.py"
+      - name: Run observability evidence quality gate tests
+        run: python -m unittest discover -s tests -p "test_observability_evidence_quality_gate.py"
+      - name: Run observability evidence summary tests
+        run: python -m unittest discover -s tests -p "test_observability_evidence_summary.py"
+      - name: Run observability local tests
+        run: python -m unittest discover -s tests -p "test_observability_local.py"
+      - name: Run oms state machine tests
+        run: python -m unittest discover -s tests -p "test_oms_state_machine.py"
+      - name: Run packaging configuration tests
+        run: python -m unittest discover -s tests -p "test_packaging_configuration.py"
+      - name: Run paper account state tests
+        run: python -m unittest discover -s tests -p "test_paper_account_state.py"
+      - name: Run paper trading simulator tests
+        run: python -m unittest discover -s tests -p "test_paper_trading_simulator.py"
+      - name: Run persistence discipline tests
+        run: python -m unittest discover -s tests -p "test_persistence_discipline.py"
+      - name: Run portfolio accounting tests
+        run: python -m unittest discover -s tests -p "test_portfolio_accounting.py"
+      - name: Run risk evaluator tests
+        run: python -m unittest discover -s tests -p "test_risk_evaluator.py"
+      - name: Run strategy engine tests
+        run: python -m unittest discover -s tests -p "test_strategy_engine.py"
+      - name: Run strategy portfolio allocator tests
+        run: python -m unittest discover -s tests -p "test_strategy_portfolio_allocator.py"
+      - name: Run trading runtime activation gate tests
+        run: python -m unittest discover -s tests -p "test_trading_runtime_activation_gate.py"
+      - name: Run trading runtime gate tests
+        run: python -m unittest discover -s tests -p "test_trading_runtime_gate.py"
